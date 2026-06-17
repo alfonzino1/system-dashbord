@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>System Dashboard</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            background: #0f0f0f;
+            color: #e0e0e0;
+            font-family: 'Courier New', monospace;
+            min-height: 100vh;
+            padding: 30px;
+        }
+
+        h1 {
+            text-align: center;
+            color: #00ff88;
+            font-size: 2em;
+            margin-bottom: 10px;
+            letter-spacing: 4px;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #555;
+            margin-bottom: 40px;
+            font-size: 0.9em;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 20px;
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+
+        .card {
+            background: #1a1a1a;
+            border: 1px solid #2a2a2a;
+            border-radius: 12px;
+            padding: 25px;
+            transition: border-color 0.3s;
+        }
+
+        .card:hover { border-color: #00ff88; }
+
+        .card-title {
+            color: #00ff88;
+            font-size: 0.8em;
+            letter-spacing: 2px;
+            margin-bottom: 20px;
+            text-transform: uppercase;
+        }
+
+        .metric {
+            font-size: 2.5em;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        .metric.warning { color: #ffaa00; }
+        .metric.danger  { color: #ff4444; }
+        .metric.ok      { color: #00ff88; }
+
+        .bar-container {
+            background: #2a2a2a;
+            border-radius: 4px;
+            height: 6px;
+            margin: 10px 0;
+            overflow: hidden;
+        }
+
+        .bar {
+            height: 100%;
+            border-radius: 4px;
+            transition: width 0.5s ease;
+        }
+
+        .bar.ok      { background: #00ff88; }
+        .bar.warning { background: #ffaa00; }
+        .bar.danger  { background: #ff4444; }
+
+        .details {
+            color: #555;
+            font-size: 0.85em;
+            margin-top: 10px;
+        }
+
+        .info-card {
+            background: #1a1a1a;
+            border: 1px solid #2a2a2a;
+            border-radius: 12px;
+            padding: 20px 25px;
+            max-width: 1000px;
+            margin: 20px auto 0;
+            display: flex;
+            gap: 40px;
+        }
+
+        .info-item span:first-child {
+            color: #555;
+            font-size: 0.8em;
+            display: block;
+        }
+
+        .info-item span:last-child {
+            color: #00ff88;
+            font-size: 1em;
+        }
+
+        .update-time {
+            text-align: center;
+            color: #333;
+            font-size: 0.75em;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <h1>⚡ SYSTEM DASHBOARD</h1>
+    <p class="subtitle" id="hostname">Loading...</p>
+
+    <div class="grid">
+        <div class="card">
+            <div class="card-title">▸ CPU Usage</div>
+            <div class="metric" id="cpu-percent">--</div>
+            <div class="bar-container">
+                <div class="bar ok" id="cpu-bar" style="width:0%"></div>
+            </div>
+            <div class="details" id="cpu-cores">-- cores</div>
+        </div>
+
+        <div class="card">
+            <div class="card-title">▸ Memory</div>
+            <div class="metric" id="ram-percent">--</div>
+            <div class="bar-container">
+                <div class="bar ok" id="ram-bar" style="width:0%"></div>
+            </div>
+            <div class="details" id="ram-details">-- / -- GB</div>
+        </div>
+
+        <div class="card">
+            <div class="card-title">▸ Disk</div>
+            <div class="metric" id="disk-percent">--</div>
+            <div class="bar-container">
+                <div class="bar ok" id="disk-bar" style="width:0%"></div>
+            </div>
+            <div class="details" id="disk-details">-- / -- GB</div>
+        </div>
+    </div>
+
+    <div class="info-card">
+        <div class="info-item">
+            <span>Platform</span>
+            <span id="platform">--</span>
+        </div>
+        <div class="info-item">
+            <span>Hostname</span>
+            <span id="hostname-info">--</span>
+        </div>
+    </div>
+
+    <div class="update-time" id="update-time">Updating...</div>
+
+    <script>
+        function getClass(percent) {
+            if (percent >= 90) return 'danger';
+            if (percent >= 70) return 'warning';
+            return 'ok';
+        }
+
+        function updateMetric(id, barId, percent) {
+            const cls = getClass(percent);
+            const el = document.getElementById(id);
+            el.textContent = percent + '%';
+            el.className = 'metric ' + cls;
+            const bar = document.getElementById(barId);
+            bar.style.width = percent + '%';
+            bar.className = 'bar ' + cls;
+        }
+
+        async function fetchStats() {
+            try {
+                const res = await fetch('/api/stats');
+                const data = await res.json();
+
+                updateMetric('cpu-percent', 'cpu-bar', data.cpu.percent);
+                document.getElementById('cpu-cores').textContent = 
+                    data.cpu.cores + ' cores';
+
+                updateMetric('ram-percent', 'ram-bar', data.ram.percent);
+                document.getElementById('ram-details').textContent = 
+                    data.ram.used + ' / ' + data.ram.total + ' GB';
+
+                updateMetric('disk-percent', 'disk-bar', data.disk.percent);
+                document.getElementById('disk-details').textContent = 
+                    data.disk.used + ' / ' + data.disk.total + ' GB';
+
+                document.getElementById('platform').textContent = data.platform;
+                document.getElementById('hostname-info').textContent = data.hostname;
+                document.getElementById('hostname').textContent = 
+                    '● ' + data.hostname + ' — ' + data.platform;
+
+                document.getElementById('update-time').textContent = 
+                    'Last updated: ' + new Date().toLocaleTimeString();
+            } catch(e) {
+                console.error('Failed to fetch stats:', e);
+            }
+        }
+
+        fetchStats();
+        setInterval(fetchStats, 3000);
+    </script>
+</body>
+</html>
