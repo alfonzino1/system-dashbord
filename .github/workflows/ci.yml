@@ -5,83 +5,88 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+
 env:
   DOCKER_USER: ${{ secrets.DOCKER_USERNAME }}
   IMAGE_NAME: system-dashboard
+
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4 #используем последнюю версию
+        uses: actions/checkout@v4
 
       - name: Set up Python
-        uses: actions/setup-python@v5 #используем последнюю версию
+        uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
-          #Используем кэш для pip, чтобы ускорить установку зависимостей
+          python-version: '3.12'
           cache: 'pip'
-          cache-dependency-path: app/requirements.txt
+          # ✅ ИСПРАВЛЕНО: Путь теперь указывает на корень репозитория
+          cache-dependency-path: 'requirements.txt'
 
       - name: Install dependencies
-        run: pip install -r app/requirements.txt
+        # ✅ ИСПРАВЛЕНО: Установка из корня репозитория
+        run: pip install -r requirements.txt
 
       - name: Run tests
-        run: | 
-          cd app
-          pytest test_app.py -v 
-# Создаем два отдельных задания: build-and-push и build-only. build-and-push будет выполняться только при пуше в ветку main, а build-only будет выполняться при создании pull request. Это позволит нам тестировать код без необходимости пушить его в Docker Hub каждый раз.
+        # Если ваши тесты (test_app.py) лежат в папке app, working-directory оставляем.
+        # Если они тоже в корне, уберите строку working-directory: app
+        working-directory: app
+        run: pytest test_app.py -v 
+
   build-and-push:
     runs-on: ubuntu-latest
-    needs: test # ждем завершения тестов перед сборкой и пушем
+    needs: test 
     if: github.event_name == 'push' 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4 #используем последнюю версию
+        uses: actions/checkout@v4
 
-      - name: Set up Docker Buildx #Используем Docker Buildx для сборки мультиархитектурных образов
-        uses: docker/setup-buildx-action@v2 #используем последнюю версию
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
 
       - name: Login to Docker Hub
-        uses: docker/login-action@v4
+        uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_TOKEN }}
 
       - name: Build and push Docker image
-        uses: docker/build-push-action@v3
+        uses: docker/build-push-action@v5
         with:
-          context: ./app
+          # ⚠️ ВАЖНО: Если ваш Dockerfile тоже лежит в корне репозитория, 
+          # измените context: ./app на context: .
+          context: ./app 
           push: true
           tags: |
-            ${{env.DOCKER_USER}}/${{env.IMAGE_NAME}}:latest
+            ${{ env.DOCKER_USER }}/${{ env.IMAGE_NAME }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
-  #ДЖОБ ПРОВЕРКИ СИСТЕМЫ БЕЗ ПУША В DOCKER HUB. ЭТО ПОЛЕЗНО ДЛЯ ПУЛЛ РЕКВЕСТОВ, ЧТОБЫ ПРОВЕРИТЬ КОД, НЕ ПУША В DOCKER HUB.
+
   build-only:
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4 #используем последнюю версию
+        uses: actions/checkout@v4
 
-      - name: Set up Docker Buildx #Используем Docker Buildx для сборки мультиархитектурных образов
-        uses: docker/setup-buildx-action@v2 #используем последнюю версию
-      - name: Login to Docker Hub # нужен для того, чтобы иметь возможность использовать кэширование Docker, даже если мы не пушим образ в Docker Hub. Это ускоряет сборку образа при последующих запусках.
-        uses: docker/login-action@v1
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3 # ✅ Синхронизировано с build-and-push
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3 # ✅ Синхронизировано с build-and-push
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_TOKEN }}
+
       - name: Build Docker image
-        uses: docker/build-push-action@v4
+        uses: docker/build-push-action@v5 # ✅ Синхронизировано с build-and-push
         with:
+          # ⚠️ ВАЖНО: То же самое правило для context, что и выше
           context: ./app
           push: false
           tags: |
-            ${{env.DOCKER_USER}}/${{env.IMAGE_NAME}}:latest
-          # КЭШИРОВАНИЕ DOCKER: Значительно ускоряет повторные сборки
+            ${{ env.DOCKER_USER }}/${{ env.IMAGE_NAME }}:pr-test
           cache-from: type=gha
           cache-to: type=gha,mode=max
-
-
-      
