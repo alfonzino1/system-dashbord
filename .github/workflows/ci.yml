@@ -32,7 +32,6 @@ jobs:
       - name: Run tests
         # Если ваши тесты (test_app.py) лежат в папке app, working-directory оставляем.
         # Если они тоже в корне, уберите строку working-directory: app
-        working-directory: app
         run: pytest test_app.py -v 
 
   build-and-push:
